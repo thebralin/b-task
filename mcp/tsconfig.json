@@ -1,0 +1,14 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022"],
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "strict": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "isolatedModules": true,
+    "types": ["node"]
+  },
+  "include": ["server.ts", "../src/lib/schema.ts", "../src/lib/mcp.ts", "../src/lib/reminders.ts", "../src/lib/recurrence.ts", "../src/lib/date.ts", "../src/lib/types.ts"]
+}

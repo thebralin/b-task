@@ -73,7 +73,7 @@ export function CalendarView() {
             </button>
           ))}
         </div>
-        <button className="btn red" onClick={() => openQuick(mode === "day" ? { date } : {})}>
+        <button className="btn primary" onClick={() => openQuick(mode === "day" ? { date } : {})}>
           <Plus size={15} weight="bold" /> Задача
         </button>
       </div>
@@ -374,7 +374,7 @@ function DayTray({ date }: { date: string }) {
       {!loose.length && <p>Всё на сегодня уже со временем.</p>}
       {late.length > 0 && (
         <>
-          <h3 style={{ color: "var(--red)", marginTop: 18 }}>Просрочено</h3>
+          <h3 style={{ color: "var(--danger)", marginTop: 18 }}>Просрочено</h3>
           <Rows tasks={late} />
         </>
       )}

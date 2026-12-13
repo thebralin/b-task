@@ -102,6 +102,28 @@ export async function notify(title: string, body: string) {
   }
 }
 
+/** Где лежат MCP-сервер (ресурс установщика) и база — для инструкции по подключению ИИ. */
+export async function mcpPaths(): Promise<{ server: string; db: string } | null> {
+  if (!isTauri) return null;
+  try {
+    const p = await import("@tauri-apps/api/path");
+    const [server, dir] = await Promise.all([p.resolveResource("btasks-mcp.mjs"), p.appConfigDir()]);
+    return { server, db: await p.join(dir, "btasks.db") };
+  } catch (e) {
+    console.warn("[mcp]", e);
+    return null;
+  }
+}
+
+export async function copyText(text: string) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 let currentHotkey: string | null = null;
 /** Возвращает false, если сочетание занято другой программой или записано с ошибкой. */
 export async function setGlobalHotkey(accel: string, cb: () => void): Promise<boolean> {

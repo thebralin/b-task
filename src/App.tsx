@@ -1,17 +1,21 @@
 import { useCallback, useEffect, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { emit, listen, setGlobalHotkey, showQuickWindow, win } from "./lib/platform";
-import { focusPayload, startReminders, useStore } from "./store";
+import { focusPayload, startReminders, themeContext, useStore } from "./store";
 import { Sidebar, Titlebar } from "./components/Shell";
 import { ListView, TodayView } from "./components/Lists";
 import { CalendarView } from "./components/Calendar";
 import { TaskDetail } from "./components/TaskDetail";
 import { Confetti, QuickAdd, Search, SettingsDialog, Toasts } from "./components/Overlays";
 import { Rituals } from "./components/Rituals";
+import { RemindersView } from "./components/Reminders";
 import { FocusOverlay, FocusWatch } from "./components/Focus";
+import { applyTheme, resolveMode, themeById } from "./themes";
 
 function useTheme() {
+  const ready = useStore((s) => s.ready);
   const theme = useStore((s) => s.settings.theme);
+  const themeId = useStore((s) => s.settings.themeId);
   const [system, setSystem] = useState(() => matchMedia("(prefers-color-scheme: dark)").matches);
   useEffect(() => {
     const mq = matchMedia("(prefers-color-scheme: dark)");
@@ -19,11 +23,14 @@ function useTheme() {
     mq.addEventListener("change", on);
     return () => mq.removeEventListener("change", on);
   }, []);
-  const dark = theme === "dark" || (theme === "system" && system);
+  const want = theme === "dark" || (theme === "system" && system);
+  const dark = resolveMode(themeById(themeId), want) === "dark";
   useEffect(() => {
-    document.documentElement.dataset.theme = dark ? "dark" : "light";
+    // До загрузки базы держим тему из кэша, иначе мигнёт оформление по умолчанию.
+    if (!ready) return;
+    applyTheme(themeId, dark);
     emit("focus-state", focusPayload());
-  }, [dark]);
+  }, [ready, themeId, dark]);
   return dark;
 }
 
@@ -37,7 +44,7 @@ export default function App() {
 
   // Глобальный быстрый ввод: в приложении — отдельное окно, в браузере — обычная шторка.
   const globalQuick = useCallback(async () => {
-    emit("quick-context", { dark: document.documentElement.dataset.theme === "dark" });
+    emit("quick-context", themeContext());
     if (!(await showQuickWindow())) useStore.getState().openQuick();
   }, []);
 
@@ -108,6 +115,7 @@ export default function App() {
         KeyT: () => s.setView({ kind: "today" }),
         KeyI: () => s.setView({ kind: "inbox" }),
         KeyU: () => s.setView({ kind: "upcoming" }),
+        KeyR: () => s.setView({ kind: "reminders" }),
         KeyD: () => s.setCal("day"),
         KeyW: () => s.setCal("week"),
         KeyM: () => s.setCal("month"),
@@ -132,7 +140,7 @@ export default function App() {
       <main className="main">
         <AnimatePresence mode="wait" initial={false}>
           <motion.div key={viewKey} style={{ flex: 1, minWidth: 0, display: "flex" }} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, transition: { duration: 0.08 } }} transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}>
-            {view.kind === "today" ? <TodayView /> : view.kind === "calendar" ? <CalendarView /> : <ListView />}
+            {view.kind === "today" ? <TodayView /> : view.kind === "calendar" ? <CalendarView /> : view.kind === "reminders" ? <RemindersView /> : <ListView />}
           </motion.div>
         </AnimatePresence>
         <AnimatePresence initial={false}>

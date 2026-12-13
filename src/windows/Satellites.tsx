@@ -3,16 +3,21 @@ import { ArrowsOutSimple, Check, Pause, Play } from "@phosphor-icons/react";
 import { clock } from "../lib/date";
 import { emit, listen, win } from "../lib/platform";
 import { SmartInput } from "../components/bits";
+import { applyTheme } from "../themes";
 
-const setTheme = (dark: boolean) => (document.documentElement.dataset.theme = dark ? "dark" : "light");
+interface ThemeCtx {
+  themeId: string;
+  dark: boolean;
+}
+const setTheme = (p: ThemeCtx) => applyTheme(p.themeId, p.dark);
 
 /** Окно быстрого ввода: появляется по глобальному сочетанию поверх любой программы. */
 export function QuickWindow() {
   const [round, setRound] = useState(0);
   useEffect(() => {
     document.body.classList.add("bare");
-    const un = listen<{ dark: boolean }>("quick-context", (p) => {
-      setTheme(p.dark);
+    const un = listen<ThemeCtx>("quick-context", (p) => {
+      setTheme(p);
       setRound((r) => r + 1);
     });
     const unBlur = win.onBlur(() => win.hide());
@@ -43,9 +48,8 @@ export function QuickWindow() {
   );
 }
 
-interface FocusPayload {
+interface FocusPayload extends ThemeCtx {
   active: boolean;
-  dark: boolean;
   title?: string;
   startedAt?: number | null;
   acc?: number;
@@ -54,11 +58,14 @@ interface FocusPayload {
 
 /** Мини-таймер поверх окон: виден, пока работаешь в другой программе. */
 export function FocusWidget() {
-  const [f, setF] = useState<FocusPayload>({ active: false, dark: false });
+  const [f, setF] = useState<FocusPayload>({ active: false, dark: false, themeId: "" });
   const [, tick] = useState(0);
   useEffect(() => {
     document.body.classList.add("bare");
-    const un = listen<FocusPayload>("focus-state", setF);
+    const un = listen<FocusPayload>("focus-state", (p) => {
+      setTheme(p);
+      setF(p);
+    });
     emit("focus-hello");
     const i = setInterval(() => tick((x) => x + 1), 500);
     return () => (un(), clearInterval(i));

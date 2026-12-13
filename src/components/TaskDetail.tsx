@@ -260,7 +260,7 @@ export function TaskDetail({ task }: { task: Task }) {
 
         {!task.done && (
           <div className="field" style={{ display: "flex", alignItems: "center", gap: 12 }}>
-            <button className="btn red" onClick={() => startFocus(task.id)}>
+            <button className="btn primary" onClick={() => startFocus(task.id)}>
               <Play size={15} weight="fill" /> Начать фокус
             </button>
             {focusSec >= 60 && <span style={{ color: "var(--ink-3)", fontSize: 13 }}>Уже в фокусе: {humanDuration(Math.round(focusSec / 60))}</span>}

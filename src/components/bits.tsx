@@ -6,7 +6,8 @@ import { AREA_COLORS } from "../lib/types";
 import { parse } from "../lib/parse";
 import { useStore } from "../store";
 
-export const areaHex = (a?: Area | null) => (a ? AREA_COLORS[a.color]?.hex ?? "#eb1c2d" : "#ab9499");
+/** Цвет сферы. Без сферы — нейтральный цвет темы (CSS-переменная, поэтому рисуем через style). */
+export const areaHex = (a?: Area | null) => (a ? AREA_COLORS[a.color]?.hex ?? "var(--accent)" : "var(--ink-3)");
 
 export function useAreaOf(task: Pick<Task, "areaId">) {
   return useStore((s) => s.areas.find((a) => a.id === task.areaId) ?? null);
@@ -17,11 +18,11 @@ export function Mark({ area, size = 10 }: { area?: Area | null; size?: number })
   const c = areaHex(area);
   const shape = area?.shape ?? "circle";
   return (
-    <svg className="mark" width={size} height={size} viewBox="0 0 10 10" aria-hidden>
-      {shape === "circle" && <circle cx="5" cy="5" r="4.5" fill={c} />}
-      {shape === "square" && <rect x="0.8" y="0.8" width="8.4" height="8.4" rx="2.2" fill={c} />}
-      {shape === "triangle" && <path d="M5 .9 9.6 9H.4Z" fill={c} stroke={c} strokeWidth="1" strokeLinejoin="round" />}
-      {shape === "diamond" && <rect x="1.6" y="1.6" width="6.8" height="6.8" rx="1.4" fill={c} transform="rotate(45 5 5)" />}
+    <svg className="mark" width={size} height={size} viewBox="0 0 10 10" aria-hidden style={{ fill: c, stroke: c }}>
+      {shape === "circle" && <circle cx="5" cy="5" r="4.5" strokeWidth="0" />}
+      {shape === "square" && <rect x="0.8" y="0.8" width="8.4" height="8.4" rx="2.2" strokeWidth="0" />}
+      {shape === "triangle" && <path d="M5 .9 9.6 9H.4Z" strokeWidth="1" strokeLinejoin="round" />}
+      {shape === "diamond" && <rect x="1.6" y="1.6" width="6.8" height="6.8" rx="1.4" strokeWidth="0" transform="rotate(45 5 5)" />}
     </svg>
   );
 }
@@ -41,7 +42,7 @@ export function Check({ on, onToggle, priority = 0, small }: { on: boolean; onTo
         onToggle();
       }}
     >
-      <svg width={small ? 10 : 12} height={small ? 10 : 12} viewBox="0 0 12 12" fill="none" stroke="#fff" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+      <svg width={small ? 10 : 12} height={small ? 10 : 12} viewBox="0 0 12 12" fill="none" stroke="var(--on-accent)" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
         <path d="M2.5 6.4 5 8.8l4.6-5.4" />
       </svg>
       {burst > 0 && on && (

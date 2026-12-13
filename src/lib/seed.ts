@@ -1,5 +1,6 @@
-import type { Area, Project, Tag, Task, FocusSession, DayLog } from "./types";
+import type { Area, Project, Tag, Task, FocusSession, DayLog, Reminder } from "./types";
 import { addDays, today, uid } from "./date";
+import { scheduleNext } from "./reminders";
 
 const task = (p: Partial<Task>): Task => ({
   id: uid(),
@@ -106,5 +107,16 @@ export function demo() {
     { id: uid(), taskId: tasks[2].id, date: t, start: at(11, 10), seconds: 48 * 60 },
   ];
   const daylogs: DayLog[] = [1, 2, 3].map((n) => ({ id: addDays(t, -n), plannedAt: at(9, 0), closedAt: at(21, 0), note: "" }));
-  return { areas: [work, home, me], projects, tags, tasks, sessions, daylogs };
+  const rem = (p: Partial<Reminder>): Reminder => {
+    const r: Reminder = { id: uid(), title: "", notes: "", date: t, time: "09:00", repeat: null, active: true, areaId: null, nextAt: null, snoozeAt: null, lastAt: null, createdAt: new Date().toISOString(), ...p };
+    return { ...r, nextAt: scheduleNext(r) };
+  };
+  const reminders: Reminder[] = [
+    rem({ title: "Выпить воды", time: "10:00", repeat: { kind: "hourly", interval: 2, until: "18:00", days: [1, 2, 3, 4, 5] }, areaId: me.id }),
+    rem({ title: "Витамины", time: "08:30", repeat: { kind: "daily", interval: 1 }, areaId: me.id }),
+    rem({ title: "Оплатить аренду", date: addDays(t, 5), time: "10:00", repeat: { kind: "monthly", interval: 1 }, areaId: home.id }),
+    rem({ title: "Забрать посылку на почте", date: addDays(t, 1), time: "18:30", areaId: home.id }),
+    rem({ title: "Отправить таймшит", time: "17:30", repeat: { kind: "weekly", interval: 1, days: [5] }, areaId: work.id }),
+  ];
+  return { areas: [work, home, me], projects, tags, tasks, reminders, sessions, daylogs };
 }

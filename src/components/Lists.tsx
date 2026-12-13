@@ -7,6 +7,7 @@ import { addDays, dayMonth, dowFull, fromYmd, humanDate, MONTHS_GEN, plural, tod
 import { byPlan, streak, useStore, viewDefaults } from "../store";
 import { Art, Mark, SmartInput } from "./bits";
 import { TaskRow } from "./TaskRow";
+import { TodayReminders } from "./Reminders";
 
 const rowAnim = {
   layout: "position" as const,
@@ -28,11 +29,11 @@ export function Rows({ tasks, ...rest }: { tasks: Task[] } & Omit<Parameters<typ
   );
 }
 
-function Group({ title, n, red, action, children, collapsible }: { title: string; n?: number; red?: boolean; action?: React.ReactNode; children: React.ReactNode; collapsible?: boolean }) {
+function Group({ title, n, danger, action, children, collapsible }: { title: string; n?: number; danger?: boolean; action?: React.ReactNode; children: React.ReactNode; collapsible?: boolean }) {
   const [open, setOpen] = useState(!collapsible);
   return (
     <section>
-      <div className={`group-h ${red ? "red" : ""}`}>
+      <div className={`group-h ${danger ? "danger" : ""}`}>
         {collapsible ? (
           <button className="link" style={{ display: "flex", alignItems: "center", gap: 6, color: "inherit", fontWeight: 700 }} onClick={() => setOpen(!open)}>
             <motion.span animate={{ rotate: open ? 0 : -90 }} style={{ display: "grid" }}>
@@ -124,7 +125,7 @@ export function TodayView() {
                 <b>{ritual === "morning" ? "Соберём день за минуту?" : "Пора закрывать день"}</b>
                 <span>{ritual === "morning" ? "Разберём хвосты, выберем главное и расставим по времени." : "Посмотрим, что получилось, и перенесём остальное."}</span>
               </div>
-              <button className="btn red" onClick={() => set("ritual", ritual)}>
+              <button className="btn primary" onClick={() => set("ritual", ritual)}>
                 {ritual === "morning" ? <Sparkle size={16} weight="fill" /> : <MoonStars size={16} weight="fill" />}
                 {ritual === "morning" ? "Собрать день" : "Закрыть день"}
               </button>
@@ -132,13 +133,14 @@ export function TodayView() {
           )}
         </AnimatePresence>
 
+        <TodayReminders />
         <AddBar placeholder="Что нужно сделать? Например: «в 15 созвон 30м @работа»" />
 
         {late.length > 0 && (
           <Group
             title="Просрочено"
             n={late.length}
-            red
+            danger
             action={
               <button className="link" onClick={() => late.forEach((t) => updateTask(t.id, { date: t0 }))}>
                 Перенести на сегодня

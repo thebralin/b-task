@@ -2,78 +2,40 @@
  * Хранилище. В Tauri — SQLite (файл btasks.db в папке данных приложения),
  * в браузере — localStorage. Стор держит всё в памяти и вызывает put/del на каждое изменение.
  *
- * Чтобы добавить новое поле: допиши его в types.ts и в SCHEMA ниже —
- * недостающая колонка создастся сама при следующем запуске.
+ * Схема таблиц — в schema.ts (её же использует MCP-сервер).
  */
 import { isTauri } from "./platform";
+import { decode, encode, EXT_CHANGES_DDL, SCHEMA, SQL_TYPE, type ColType, type Table } from "./schema";
 
-type ColType = "text" | "int" | "real" | "bool" | "json";
-
-export const SCHEMA = {
-  areas: { name: "text", color: "text", shape: "text", sort: "real" },
-  projects: { areaId: "text", name: "text", sort: "real" },
-  tags: { name: "text" },
-  tasks: {
-    title: "text",
-    notes: "text",
-    areaId: "text",
-    projectId: "text",
-    tags: "json",
-    date: "text",
-    time: "text",
-    duration: "int",
-    priority: "int",
-    done: "bool",
-    doneAt: "text",
-    subtasks: "json",
-    recurrence: "json",
-    remind: "int",
-    remindedAt: "text",
-    sort: "real",
-    createdAt: "text",
-  },
-  sessions: { taskId: "text", date: "text", start: "text", seconds: "int" },
-  daylogs: { plannedAt: "text", closedAt: "text", note: "text" },
-  settings: { value: "json" },
-} as const satisfies Record<string, Record<string, ColType>>;
-
-export type Table = keyof typeof SCHEMA;
+export { SCHEMA, type Table };
 export type Row = { id: string } & Record<string, unknown>;
 export type Snapshot = Record<Table, Row[]>;
+
+/** Строка, которую поменял кто-то снаружи (MCP-сервер). row = null — строку удалили. */
+export interface ExternalChange {
+  table: Table;
+  id: string;
+  row: Row | null;
+  note: string | null;
+}
 
 export interface Repo {
   load(): Promise<Snapshot>;
   put(table: Table, row: Row): void;
   del(table: Table, id: string): void;
   replaceAll(snap: Snapshot): Promise<void>;
+  /** Следит за внешними правками. Возвращает функцию отписки. */
+  watchExternal(cb: (changes: ExternalChange[]) => void): () => void;
 }
 
 const TABLES = Object.keys(SCHEMA) as Table[];
 const emptySnapshot = () => Object.fromEntries(TABLES.map((t) => [t, []])) as unknown as Snapshot;
-const SQL_TYPE: Record<ColType, string> = { text: "TEXT", int: "INTEGER", real: "REAL", bool: "INTEGER", json: "TEXT" };
-
-const encode = (type: ColType, v: unknown) => {
-  if (v === undefined || v === null) return null;
-  if (type === "json") return JSON.stringify(v);
-  if (type === "bool") return v ? 1 : 0;
-  return v;
-};
-const decode = (type: ColType, v: unknown) => {
-  if (v === null || v === undefined) return null;
-  if (type === "json") {
-    try {
-      return JSON.parse(String(v));
-    } catch {
-      return null;
-    }
-  }
-  if (type === "bool") return !!v;
-  return v;
-};
 
 async function sqliteRepo(): Promise<Repo> {
   const { default: Database } = await import("@tauri-apps/plugin-sql");
   const db = await Database.load("sqlite:btasks.db");
+  // MCP-сервер работает с тем же файлом из другого процесса: ждём блокировку, а не падаем.
+  await db.execute("PRAGMA busy_timeout = 4000").catch(() => {});
 
   for (const t of TABLES) {
     const cols = SCHEMA[t] as Record<string, ColType>;
@@ -84,6 +46,7 @@ async function sqliteRepo(): Promise<Repo> {
       if (!existing.includes(c)) await db.execute(`ALTER TABLE "${t}" ADD COLUMN "${c}" ${SQL_TYPE[type]}`);
     }
   }
+  await db.execute(EXT_CHANGES_DDL);
 
   // Записи идут строго по очереди, чтобы порядок изменений сохранялся.
   let queue: Promise<unknown> = Promise.resolve();
@@ -97,19 +60,25 @@ async function sqliteRepo(): Promise<Repo> {
     const sql = `INSERT OR REPLACE INTO "${t}" (id, ${names.map((n) => `"${n}"`).join(", ")}) VALUES (${["$1", ...names.map((_, i) => `$${i + 2}`)].join(", ")})`;
     return run(sql, [row.id, ...names.map((n) => encode(cols[n], row[n]))]);
   };
+  const decodeRow = (t: Table, r: Record<string, unknown>): Row => {
+    const cols = SCHEMA[t] as Record<string, ColType>;
+    const out: Row = { id: String(r.id) };
+    for (const [c, type] of Object.entries(cols)) out[c] = decode(type, r[c]);
+    return out;
+  };
+
+  let lastSeq = 0;
+  const maxSeq = async () => (await db.select<{ m: number | null }[]>(`SELECT MAX(seq) AS m FROM "ext_changes"`))[0]?.m ?? 0;
 
   return {
     async load() {
       const snap = emptySnapshot();
       for (const t of TABLES) {
-        const cols = SCHEMA[t] as Record<string, ColType>;
         const rows = await db.select<Record<string, unknown>[]>(`SELECT * FROM "${t}"`);
-        snap[t] = rows.map((r) => {
-          const out: Row = { id: String(r.id) };
-          for (const [c, type] of Object.entries(cols)) out[c] = decode(type, r[c]);
-          return out;
-        });
+        snap[t] = rows.map((r) => decodeRow(t, r));
       }
+      // Всё, что было в журнале до загрузки, уже в снимке.
+      lastSeq = await maxSeq();
       return snap;
     },
     put: (t, row) => void insert(t, row),
@@ -120,6 +89,34 @@ async function sqliteRepo(): Promise<Repo> {
         for (const row of snap[t] ?? []) insert(t, row);
       }
       await queue;
+    },
+    watchExternal(cb) {
+      let busy = false;
+      const tick = async () => {
+        if (busy) return;
+        busy = true;
+        try {
+          const log = await db.select<{ seq: number; tbl: string; rowId: string; note: string | null }[]>(`SELECT seq, tbl, rowId, note FROM "ext_changes" WHERE seq > $1 ORDER BY seq`, [lastSeq]);
+          if (!log.length) return;
+          lastSeq = log[log.length - 1].seq;
+          // Свои несохранённые записи сначала дописываем, чтобы прочитать уже итог.
+          await queue;
+          const seen = new Map<string, ExternalChange>();
+          for (const e of log) {
+            if (!TABLES.includes(e.tbl as Table)) continue;
+            const t = e.tbl as Table;
+            const rows = await db.select<Record<string, unknown>[]>(`SELECT * FROM "${t}" WHERE id = $1`, [e.rowId]);
+            seen.set(`${t}:${e.rowId}`, { table: t, id: e.rowId, row: rows[0] ? decodeRow(t, rows[0]) : null, note: e.note });
+          }
+          if (seen.size) cb([...seen.values()]);
+        } catch (e) {
+          console.warn("[db] external", e);
+        } finally {
+          busy = false;
+        }
+      };
+      const timer = window.setInterval(tick, 2500);
+      return () => clearInterval(timer);
     },
   };
 }
@@ -162,6 +159,8 @@ function browserRepo(): Repo {
       snap = { ...emptySnapshot(), ...structuredClone(next) };
       save();
     },
+    // В браузере MCP-сервера нет: внешних правок не бывает.
+    watchExternal: () => () => {},
   };
 }
 

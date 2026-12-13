@@ -55,6 +55,30 @@ export interface Task {
   createdAt: string;
 }
 
+/** Правило повтора напоминания. У задач свой, попроще: Recurrence. */
+export interface ReminderRepeat {
+  kind: "daily" | "weekdays" | "weekly" | "monthly" | "yearly" | "hourly";
+  interval: number; // каждые N дней / недель / месяцев / лет / часов
+  days?: number[]; // weekly и hourly: 1 = пн … 7 = вс; пусто у hourly — каждый день
+  until?: string | null; // hourly: последнее время в дне, HH:MM
+}
+
+/** Напоминание живёт отдельно от задач: «выпить витамины», «оплатить аренду 5-го». */
+export interface Reminder {
+  id: ID;
+  title: string;
+  notes: string;
+  date: string; // первая дата, YYYY-MM-DD
+  time: string; // HH:MM (у hourly — время первого срабатывания в дне)
+  repeat: ReminderRepeat | null;
+  active: boolean; // выключенное и отработавшее разовое — false
+  areaId: ID | null;
+  nextAt: string | null; // ближайшее срабатывание, «YYYY-MM-DD HH:MM» по местному времени
+  snoozeAt: string | null; // отложено до, тот же формат
+  lastAt: string | null; // когда сработало в последний раз
+  createdAt: string;
+}
+
 export interface FocusSession {
   id: ID;
   taskId: ID;
@@ -71,7 +95,8 @@ export interface DayLog {
 }
 
 export interface Settings {
-  theme: "light" | "dark" | "system";
+  theme: "light" | "dark" | "system"; // режим
+  themeId: string; // оформление из src/themes
   name: string;
   hotkey: string;
   dayStart: number; // час начала дня
@@ -82,6 +107,7 @@ export interface Settings {
 
 export const DEFAULT_SETTINGS: Settings = {
   theme: "system",
+  themeId: "clear",
   name: "",
   hotkey: "Ctrl+Shift+Space",
   dayStart: 9,
@@ -104,6 +130,7 @@ export type View =
   | { kind: "inbox" }
   | { kind: "upcoming" }
   | { kind: "calendar" }
+  | { kind: "reminders" }
   | { kind: "area"; id: ID }
   | { kind: "project"; id: ID }
   | { kind: "tag"; id: ID }

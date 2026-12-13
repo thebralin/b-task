@@ -121,7 +121,7 @@ function Morning({ close }: { close: () => void }) {
               <div className={`load ${planned > free ? "over" : ""}`}>
                 <i style={{ width: `${Math.min(100, (planned / free) * 100)}%` }} />
               </div>
-              <div style={{ fontSize: 12.5, color: planned > free ? "var(--red)" : "var(--ink-3)", marginBottom: 10 }}>{planned > free ? "Многовато. Сними пару задач, иначе день закончится хвостами." : "Задачи без длительности считаю по 30 минут."}</div>
+              <div style={{ fontSize: 12.5, color: planned > free ? "var(--danger)" : "var(--ink-3)", marginBottom: 10 }}>{planned > free ? "Многовато. Сними пару задач, иначе день закончится хвостами." : "Задачи без длительности считаю по 30 минут."}</div>
               {pool.map((p) => {
                 const t = tasks.find((x) => x.id === p.id);
                 if (!t || t.done) return null;
@@ -149,7 +149,7 @@ function Morning({ close }: { close: () => void }) {
         <Steps n={n} i={n === 1 ? 0 : step} />
         <span className="spacer" />
         {step === 0 ? (
-          <button className="btn red" onClick={() => setStep(1)}>
+          <button className="btn primary" onClick={() => setStep(1)}>
             Дальше
           </button>
         ) : (
@@ -157,7 +157,7 @@ function Morning({ close }: { close: () => void }) {
             <button className="btn ghost" onClick={() => finish(false)}>
               Расставлю сам
             </button>
-            <button className="btn red" onClick={() => finish(true)} disabled={!mine.length}>
+            <button className="btn primary" onClick={() => finish(true)} disabled={!mine.length}>
               <MagicWand size={16} weight="fill" /> {loose ? "Расставить по времени" : "Готово"}
             </button>
           </>
@@ -264,11 +264,11 @@ function Evening({ close }: { close: () => void }) {
           </button>
         )}
         {pos < order.length - 1 ? (
-          <button className="btn red" onClick={() => setStep(order[pos + 1])}>
+          <button className="btn primary" onClick={() => setStep(order[pos + 1])}>
             Дальше
           </button>
         ) : (
-          <button className="btn red" onClick={finish}>
+          <button className="btn primary" onClick={finish}>
             <MoonStars size={16} weight="fill" /> Закрыть день
           </button>
         )}

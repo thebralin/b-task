@@ -6,6 +6,8 @@ import { parse } from "../lib/parse";
 import { isTauri, setGlobalHotkey } from "../lib/platform";
 import { useStore } from "../store";
 import { Mark, SmartInput } from "./bits";
+import { cssVar, modesOf, themeById, THEMES } from "../themes";
+import { AiAccess } from "./AiAccess";
 
 const pop = {
   initial: { opacity: 0, scale: 0.94, y: -14 },
@@ -158,6 +160,8 @@ export function SettingsDialog({ onHotkey }: { onHotkey: () => void }) {
   const [hotkey, setHotkey] = useState(st.hotkey);
   useEffect(() => setHotkey(st.hotkey), [st.hotkey, open]);
   const close = () => set("settingsOpen", false);
+  const oneMode = modesOf(themeById(st.themeId)).length === 1;
+  const [tab, setTab] = useState<"main" | "ai">("main");
 
   const applyHotkey = async () => {
     if (hotkey === st.hotkey) return;
@@ -176,26 +180,62 @@ export function SettingsDialog({ onHotkey }: { onHotkey: () => void }) {
     <AnimatePresence>
       {open && (
         <Scrim center onClose={close}>
-          <div className="dialog" style={{ width: "min(560px, 100%)" }}>
+          <div className="dialog" style={{ width: "min(680px, 100%)" }}>
             <div className="dialog-head">
               <h2>Настройки</h2>
+              <div className="seg">
+                {(["main", "ai"] as const).map((t) => (
+                  <button key={t} className={tab === t ? "on" : ""} onClick={() => setTab(t)}>
+                    {tab === t && <motion.span layoutId="set-tab" className="thumb" transition={{ type: "spring", stiffness: 520, damping: 36 }} />}
+                    {{ main: "Основное", ai: "Доступ для ИИ" }[t]}
+                  </button>
+                ))}
+              </div>
               <button className="icon-btn" onClick={close} aria-label="Закрыть">
                 <X size={16} weight="bold" />
               </button>
             </div>
             <div className="dialog-body">
+              {tab === "ai" ? (
+                <AiAccess />
+              ) : (
               <div className="set-grid">
                 <label>Как к тебе обращаться</label>
                 <input className="inp" value={st.name} placeholder="Имя" onChange={(e) => setSettings({ name: e.target.value })} />
 
-                <label>Тема</label>
-                <div className="seg" style={{ justifySelf: "start" }}>
-                  {(["light", "dark", "system"] as const).map((t) => (
-                    <button key={t} className={st.theme === t ? "on" : ""} onClick={() => setSettings({ theme: t })}>
-                      {st.theme === t && <motion.span layoutId="theme-thumb" className="thumb" />}
-                      {{ light: "Светлая", dark: "Тёмная", system: "Как в системе" }[t]}
-                    </button>
-                  ))}
+                <label style={{ alignSelf: "start", paddingTop: 6 }}>Оформление</label>
+                <div className="themes">
+                  {THEMES.map((t) => {
+                    const p = (t.light ?? t.dark)!;
+                    const q = t.dark ?? t.light!;
+                    return (
+                      <button key={t.id} className={`theme-card ${st.themeId === t.id ? "on" : ""}`} onClick={() => setSettings({ themeId: t.id })} title={t.hint}>
+                        <span className="theme-prev" style={{ background: p.bg, borderColor: p.line }}>
+                          <i style={{ background: p.side }} />
+                          <b style={{ background: p.accent }} />
+                          <s style={{ background: p.ink }} />
+                          <u style={{ background: q.bg }}>
+                            <b style={{ background: q.accent }} />
+                          </u>
+                        </span>
+                        <span className="theme-name">{t.name}</span>
+                        <small>{t.hint}</small>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <label>Режим</label>
+                <div>
+                  <div className="seg" style={{ justifySelf: "start", display: "inline-flex" }}>
+                    {(["light", "dark", "system"] as const).map((t) => (
+                      <button key={t} className={st.theme === t ? "on" : ""} disabled={oneMode} onClick={() => setSettings({ theme: t })}>
+                        {st.theme === t && <motion.span layoutId="theme-thumb" className="thumb" />}
+                        {{ light: "Светлая", dark: "Тёмная", system: "Как в системе" }[t]}
+                      </button>
+                    ))}
+                  </div>
+                  {oneMode && <small>У этого оформления только {modesOf(themeById(st.themeId))[0] === "dark" ? "тёмный" : "светлый"} режим.</small>}
                 </div>
 
                 <label>Быстрый ввод</label>
@@ -260,10 +300,11 @@ export function SettingsDialog({ onHotkey }: { onHotkey: () => void }) {
                   />
                 </div>
               </div>
+              )}
             </div>
             <div className="dialog-foot">
               <span style={{ color: "var(--ink-3)", fontSize: 12.5 }}>
-                <kbd>N</kbd> новая задача, <kbd>T</kbd> сегодня, <kbd>D</kbd> <kbd>W</kbd> <kbd>M</kbd> календарь, <kbd>Ctrl K</kbd> поиск
+                <kbd>N</kbd> новая задача, <kbd>T</kbd> сегодня, <kbd>R</kbd> напоминания, <kbd>D</kbd> <kbd>W</kbd> <kbd>M</kbd> календарь, <kbd>Ctrl K</kbd> поиск
               </span>
             </div>
           </div>
@@ -299,7 +340,7 @@ export function Toasts() {
   );
 }
 
-/** Конфетти в фирменных цветах: красное, белое, чуть розового. */
+/** Конфетти в цветах текущей темы. */
 export function Confetti() {
   const party = useStore((s) => s.party);
   const ref = useRef<HTMLCanvasElement>(null);
@@ -311,8 +352,8 @@ export function Confetti() {
     cv.width = innerWidth * dpr;
     cv.height = innerHeight * dpr;
     ctx.scale(dpr, dpr);
-    const dark = document.documentElement.dataset.theme === "dark";
-    const colors = ["#eb1c2d", "#ff5c6a", "#ffb3ba", dark ? "#ffffff" : "#26090f", "#eb1c2d", "#ffffff"];
+    // Цвета берём у текущей темы: акцент, его оттенки и пара дополнительных.
+    const colors = ["accent", "accent-strong", "accent-soft", "ink", "accent", "pri-2", "ok"].map(cssVar);
     const parts = Array.from({ length: 150 }, (_, i) => {
       const left = i % 2 === 0;
       const ang = (left ? -Math.PI / 3 : (-2 * Math.PI) / 3) + (Math.random() - 0.5) * 0.9;
