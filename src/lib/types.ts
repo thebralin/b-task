@@ -79,6 +79,19 @@ export interface Reminder {
   createdAt: string;
 }
 
+/**
+ * Черновик: мысль о деле без срока — «разобрать гардероб», «подготовить подарки».
+ * Не попадает ни в «Сегодня», ни во «Входящие», ни в календарь, пока не станет задачей.
+ */
+export interface Idea {
+  id: ID;
+  title: string;
+  notes: string;
+  areaId: ID | null;
+  sort: number;
+  createdAt: string;
+}
+
 export interface FocusSession {
   id: ID;
   taskId: ID;
@@ -131,6 +144,7 @@ export type View =
   | { kind: "upcoming" }
   | { kind: "calendar" }
   | { kind: "reminders" }
+  | { kind: "ideas" }
   | { kind: "area"; id: ID }
   | { kind: "project"; id: ID }
   | { kind: "tag"; id: ID }

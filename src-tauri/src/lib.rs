@@ -4,6 +4,9 @@ use tauri::{
     AppHandle, Emitter, Manager, WindowEvent,
 };
 
+pub mod lansync;
+mod sync;
+
 fn show_main(app: &AppHandle) {
     if let Some(w) = app.get_webview_window("main") {
         let _ = w.unminimize();
@@ -22,6 +25,20 @@ pub fn run() {
         .plugin(tauri_plugin_sql::Builder::default().build())
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .plugin(tauri_plugin_notification::init())
+        .manage(sync::SyncState::default())
+        .invoke_handler(tauri::generate_handler![
+            sync::lansync_init,
+            sync::lansync_status,
+            sync::lansync_set_enabled,
+            sync::lansync_rename,
+            sync::lansync_pair_host,
+            sync::lansync_pair_cancel,
+            sync::lansync_pair_join,
+            sync::lansync_adopt,
+            sync::lansync_unpair,
+            sync::lansync_sync_now,
+            sync::lansync_resolve,
+        ])
         .setup(|app| {
             let open = MenuItem::with_id(app, "open", "Открыть BTasks", true, None::<&str>)?;
             let quick = MenuItem::with_id(app, "quick", "Быстрая задача", true, None::<&str>)?;

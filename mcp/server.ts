@@ -13,13 +13,13 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { decode, encode, EXT_CHANGES_DDL, SCHEMA, SQL_TYPE, type ColType, type Table } from "../src/lib/schema";
-import { accessOf, DEFAULT_MCP, type Access, type McpSettings } from "../src/lib/mcp";
+import { accessOf, DEFAULT_MCP, ideaVisible, type Access, type McpSettings } from "../src/lib/mcp";
 import { describeRepeat, nowStamp, scheduleNext, stampDate, stampTime, occurrencesOn } from "../src/lib/reminders";
 import { describe as describeRecurrence, nextDate } from "../src/lib/recurrence";
 import { addDays, fromMin, isoDow, nowMin, toMin, today, uid } from "../src/lib/date";
-import type { Area, Priority, Project, Recurrence, Reminder, ReminderRepeat, Task } from "../src/lib/types";
+import type { Area, Idea, Priority, Project, Recurrence, Reminder, ReminderRepeat, Task } from "../src/lib/types";
 
-const VERSION = "0.2.0";
+const VERSION = "0.3.0";
 
 // ——— база ———
 
@@ -82,6 +82,22 @@ function save(t: Table, row: { id: string } & Record<string, unknown>, note: str
   }
 }
 
+/**
+ * Удаление строки. Сам ИИ ничего не удаляет — это только «переезд»:
+ * черновик, ставший задачей, исчезает из черновиков.
+ */
+function drop(t: Table, id: string) {
+  db!.exec("BEGIN IMMEDIATE");
+  try {
+    db!.prepare(`DELETE FROM "${t}" WHERE id = ?`).run(id);
+    db!.prepare(`INSERT INTO "ext_changes" (tbl, rowId, at, note) VALUES (?, ?, ?, NULL)`).run(t, id, new Date().toISOString());
+    db!.exec("COMMIT");
+  } catch (e) {
+    db!.exec("ROLLBACK");
+    throw e;
+  }
+}
+
 function settingsRow(id: string): unknown {
   const r = db!.prepare(`SELECT value FROM "settings" WHERE id = ?`).get(id);
   return r ? decode("json", r.value) : undefined;
@@ -98,6 +114,7 @@ interface Ctx {
   tags: { id: string; name: string }[];
   tasks: Task[];
   reminders: Reminder[];
+  ideas: Idea[];
   dayStart: number;
   dayEnd: number;
   access(areaId: string | null): Access;
@@ -114,6 +131,7 @@ async function ctx(): Promise<Ctx> {
     tags: rows<{ id: string; name: string }>("tags"),
     tasks: rows<Task>("tasks").map((t) => ({ ...t, tags: t.tags ?? [], subtasks: t.subtasks ?? [], notes: t.notes ?? "", priority: (t.priority ?? 0) as Priority })),
     reminders: rows<Reminder>("reminders"),
+    ideas: rows<Idea>("ideas").map((x) => ({ ...x, notes: x.notes ?? "" })),
     dayStart: Number(settingsRow("dayStart") ?? 9),
     dayEnd: Number(settingsRow("dayEnd") ?? 21),
     access: (areaId) => accessOf(mcp, areaId),
@@ -322,6 +340,7 @@ const tools: Tool[] = [
         inbox_visible: c.access(null) === "full",
         busy_only: c.mcp.busyLabel === "area" ? c.areas.filter((a) => c.access(a.id) === "busy").map((a) => a.name) : c.areas.some((a) => c.access(a.id) === "busy") ? ["(названия скрыты)"] : [],
         today_tasks: live.filter((t) => t.date === t0).length,
+        ideas: c.ideas.filter((x) => ideaVisible(c.mcp, x.areaId)).length,
         overdue: live.filter((t) => t.date && t.date < t0).length,
         tips: "Даты — ГГГГ-ММ-ДД, время — ЧЧ:ММ, длительность — минуты. Перед тем как ставить задачу на время, смотри get_schedule или find_free_slots: там видно и занятое время скрытых от тебя сфер.",
       };
@@ -595,7 +614,87 @@ const tools: Tool[] = [
       return { created: reminderOut(c, r) };
     },
   },
+  {
+    name: "list_ideas",
+    title: "Черновики",
+    description: "Черновики — дела без срока, «когда будет время»: разобрать гардероб, собрать плейлисты. Их нет в расписании. Хорошо подходят, чтобы предложить пользователю, чем занять свободное окно.",
+    inputSchema: obj({ area: S("Сфера: название или id"), search: S("Поиск по тексту") }),
+    readOnly: true,
+    async run(a) {
+      const c = await ctx();
+      const area = findArea(c, str(a.area));
+      const q = str(a.search)?.toLowerCase();
+      const list = c.ideas
+        .filter((x) => ideaVisible(c.mcp, x.areaId))
+        .filter((x) => !area || x.areaId === area.id)
+        .filter((x) => !q || x.title.toLowerCase().includes(q) || (c.mcp.notes && x.notes.toLowerCase().includes(q)))
+        .sort((x, y) => y.sort - x.sort);
+      return { total: list.length, ideas: list.map((x) => ideaOut(c, x)) };
+    },
+  },
+  {
+    name: "create_idea",
+    title: "Новый черновик",
+    description: "Записывает дело без срока в «Черновики». Используй, когда пользователь говорит «когда-нибудь», «как будет время», «не срочно» — или когда мысль ещё не готова стать задачей с датой.",
+    inputSchema: obj({ title: S("Что сделать"), area: S("Сфера: название или id"), notes: S("Подробности, шаги, ссылки") }, ["title"]),
+    async run(a) {
+      const c = await ctx();
+      needWrite(c);
+      const title = str(a.title)?.trim();
+      if (!title) throw new UserError("Нужен текст черновика.");
+      const area = findArea(c, str(a.area));
+      if (!ideaVisible(c.mcp, area?.id ?? null)) throw new UserError(`Черновики без сферы для ИИ закрыты. Укажи сферу: ${fullAreas(c).map((x) => x.name).join(", ") || "нет доступных"}.`);
+      const idea: Idea = { id: uid(), title, notes: str(a.notes) ?? "", areaId: area?.id ?? null, sort: Date.now(), createdAt: new Date().toISOString() };
+      save("ideas", idea as never, `черновик «${title}»`);
+      return { created: ideaOut(c, idea) };
+    },
+  },
+  {
+    name: "idea_to_task",
+    title: "Черновик → задача",
+    description: "Превращает черновик в обычную задачу (черновик исчезает). Можно сразу дать дату и время; без даты задача ляжет в сферу или во «Входящие». Перед временем проверь get_schedule.",
+    inputSchema: obj({ id: S("id черновика"), date: S("ГГГГ-ММ-ДД"), time: S("ЧЧ:ММ"), duration: N("Минуты") }, ["id"]),
+    async run(a) {
+      const c = await ctx();
+      needWrite(c);
+      const idea = c.ideas.find((x) => x.id === String(a.id));
+      if (!idea || !ideaVisible(c.mcp, idea.areaId)) throw new UserError(`Черновик ${String(a.id)} не найден или недоступен.`);
+      if (!idea.areaId && c.access(null) !== "full") throw new UserError("Черновик без сферы, а «Входящие» для ИИ закрыты: попроси пользователя выбрать сферу или переведи его сам в приложении.");
+      const d = date(a.date, "date") ?? null;
+      const tm = time(a.time, "time") ?? null;
+      if (tm && !d) throw new UserError("Время без даты не ставится: укажи date.");
+      const duration = num(a.duration, "duration", 5, 24 * 60) ?? null;
+      const t: Task = {
+        id: uid(),
+        title: idea.title,
+        notes: idea.notes,
+        areaId: idea.areaId,
+        projectId: null,
+        tags: [],
+        date: d,
+        time: tm,
+        duration,
+        priority: 0,
+        done: false,
+        doneAt: null,
+        subtasks: [],
+        recurrence: null,
+        remind: tm ? defaultRemind() : null,
+        remindedAt: null,
+        sort: Date.now(),
+        createdAt: new Date().toISOString(),
+      };
+      const warn = d && tm ? clashes(c, d, tm, duration ?? 30) : [];
+      save("tasks", t as never, `черновик «${idea.title}» стал задачей${d ? ` на ${d}${tm ? ` ${tm}` : ""}` : ""}`);
+      drop("ideas", idea.id);
+      return { task: taskOut(c, t), ...(warn.length ? { warning: `Пересекается с: ${warn.join("; ")}` } : {}) };
+    },
+  },
 ];
+
+function ideaOut(c: Ctx, x: Idea) {
+  return { id: x.id, title: x.title, area: areaName(c, x.areaId), since: x.createdAt.slice(0, 10), ...(c.mcp.notes && x.notes ? { notes: x.notes } : {}) };
+}
 
 /** Как в приложении: настройка «Напоминать» для задач со временем; null — не напоминать. */
 function defaultRemind(): number | null {
@@ -617,7 +716,7 @@ function ensureTag(c: Ctx, raw: string) {
 
 const PROTOCOLS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 const INSTRUCTIONS =
-  "BTasks — личный таск-трекер пользователя. Видишь только то, что он открыл в настройках: часть сфер целиком, часть — только как занятое время (kind=busy, без названий). Не пытайся выяснить, что скрыто за занятым временем. Начни с overview. Перед тем как ставить задачи на время, проверь get_schedule или find_free_slots и не ставь поверх занятого без явной просьбы. Интерфейс и данные на русском — отвечай по-русски.";
+  "BTasks — личный таск-трекер пользователя. Видишь только то, что он открыл в настройках: часть сфер целиком, часть — только как занятое время (kind=busy, без названий). Не пытайся выяснить, что скрыто за занятым временем. Начни с overview. Перед тем как ставить задачи на время, проверь get_schedule или find_free_slots и не ставь поверх занятого без явной просьбы. Дела без срока («когда-нибудь», «как будет время») записывай в черновики (create_idea), а не задачами без даты. Интерфейс и данные на русском — отвечай по-русски.";
 
 type Msg = { jsonrpc: "2.0"; id?: string | number | null; method?: string; params?: Record<string, unknown> };
 const send = (m: unknown) => process.stdout.write(JSON.stringify(m) + "\n");

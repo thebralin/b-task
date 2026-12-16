@@ -41,6 +41,7 @@ export const SCHEMA = {
     lastAt: "text",
     createdAt: "text",
   },
+  ideas: { title: "text", notes: "text", areaId: "text", sort: "real", createdAt: "text" },
   sessions: { taskId: "text", date: "text", start: "text", seconds: "int" },
   daylogs: { plannedAt: "text", closedAt: "text", note: "text" },
   settings: { value: "json" },

@@ -1,14 +1,15 @@
 import { create } from "zustand";
-import type { Area, CalMode, DayLog, Draft, FocusSession, ID, Project, Reminder, Settings, Tag, Task, View } from "./lib/types";
+import type { Area, CalMode, DayLog, Draft, FocusSession, ID, Idea, Project, Reminder, Settings, Tag, Task, View } from "./lib/types";
 import { DEFAULT_SETTINGS } from "./lib/types";
 import { openRepo, type ExternalChange, type Repo, type Row, type Snapshot } from "./lib/db";
-import { addDays, fromMin, nowMin, toMin, today, uid, ymd } from "./lib/date";
+import { addDays, fromMin, humanDate, nowMin, toMin, today, uid, ymd } from "./lib/date";
 import { parse } from "./lib/parse";
 import { nextDate } from "./lib/recurrence";
 import { addMinutes, fromRecurrence, nextAfter, nowStamp, preparse, scheduleNext, stampTime } from "./lib/reminders";
 import { DEFAULT_MCP, type McpSettings } from "./lib/mcp";
 import { blankTask, demo, firstRun } from "./lib/seed";
 import { emit, notify, showFocusWidget } from "./lib/platform";
+import { lansync } from "./lib/lansync";
 
 export interface FocusState {
   taskId: ID;
@@ -18,6 +19,8 @@ export interface FocusState {
   target: number; // план в секундах
   minimized: boolean;
 }
+
+export type SettingsTab = "main" | "ai" | "devices";
 
 export interface Toast {
   id: ID;
@@ -32,6 +35,7 @@ interface State {
   tags: Tag[];
   tasks: Task[];
   reminders: Reminder[];
+  ideas: Idea[];
   sessions: FocusSession[];
   logs: Record<string, DayLog>;
   settings: Settings;
@@ -47,6 +51,7 @@ interface State {
   toasts: Toast[];
   searchOpen: boolean;
   settingsOpen: boolean;
+  settingsTab: SettingsTab;
   party: number; // растёт каждый раз, когда есть что отпраздновать
 
   init(): Promise<void>;
@@ -55,6 +60,7 @@ interface State {
   openTask(id: ID | null): void;
   openQuick(defaults?: Partial<Draft>): void;
   closeQuick(): void;
+  openSettings(tab?: SettingsTab): void;
   set<K extends keyof State>(key: K, value: State[K]): void;
 
   addTask(p: Partial<Task>): Task;
@@ -80,6 +86,12 @@ interface State {
   updateReminder(id: ID, patch: Partial<Reminder>): void;
   deleteReminder(id: ID): void;
   snoozeReminder(id: ID, minutes: number): void;
+
+  addIdea(text: string, areaId?: ID | null): Idea | null;
+  updateIdea(id: ID, patch: Partial<Idea>): void;
+  deleteIdea(id: ID): void;
+  ideaToTask(id: ID, patch?: Partial<Task>): Task | null;
+  taskToIdea(id: ID): void;
 
   setSettings(patch: Partial<Settings>): void;
   setMcp(patch: Partial<McpSettings>): void;
@@ -112,6 +124,7 @@ export const useStore = create<State>((set, get) => ({
   tags: [],
   tasks: [],
   reminders: [],
+  ideas: [],
   sessions: [],
   logs: {},
   settings: DEFAULT_SETTINGS,
@@ -127,6 +140,7 @@ export const useStore = create<State>((set, get) => ({
   toasts: [],
   searchOpen: false,
   settingsOpen: false,
+  settingsTab: "main",
   party: 0,
 
   async init() {
@@ -156,12 +170,14 @@ export const useStore = create<State>((set, get) => ({
       tags: snap.tags as unknown as Tag[],
       tasks: (snap.tasks as unknown as Task[]).map(normTask),
       reminders: (snap.reminders as unknown as Reminder[]).map(normReminder),
+      ideas: ((snap.ideas ?? []) as unknown as Idea[]).map(normIdea).sort((a, b) => a.sort - b.sort),
       sessions: snap.sessions as unknown as FocusSession[],
       logs: Object.fromEntries((snap.daylogs as unknown as DayLog[]).map((l) => [l.id, l])),
       settings,
       mcp,
     });
     repo.watchExternal((changes) => get().applyExternal(changes));
+    startSync();
   },
 
   setView: (view) => set({ view, openTaskId: null }),
@@ -169,6 +185,7 @@ export const useStore = create<State>((set, get) => ({
   openTask: (openTaskId) => set({ openTaskId }),
   openQuick: (defaults) => set({ quick: { open: true, defaults: defaults ?? viewDefaults(get()) } }),
   closeQuick: () => set((s) => ({ quick: { ...s.quick, open: false } })),
+  openSettings: (tab) => set((s) => ({ settingsOpen: true, settingsTab: tab ?? s.settingsTab })),
   set: (key, value) => set({ [key]: value } as Partial<State>),
 
   addTask(p) {
@@ -450,6 +467,78 @@ export const useStore = create<State>((set, get) => ({
     get().toast(`Напомню в ${stampTime(snoozeAt)}`);
   },
 
+  addIdea(text, areaId = null) {
+    let title = text.trim();
+    if (!title) return null;
+    // «@сфера» в конце или середине строки — как у задач; даты в черновике не нужны.
+    const m = title.match(/(?:^|\s)@([\p{L}\d_-]+)/u);
+    if (m) {
+      const q = m[1].toLowerCase().replace(/[_-]/g, " ");
+      const area = get().areas.find((a) => a.name.toLowerCase().startsWith(q));
+      if (area) {
+        areaId = area.id;
+        title = title.replace(m[0], " ").replace(/\s+/g, " ").trim();
+      }
+    }
+    const idea: Idea = { id: uid(), title, notes: "", areaId, sort: Date.now(), createdAt: new Date().toISOString() };
+    set({ ideas: [...get().ideas, idea] });
+    put("ideas", idea);
+    return idea;
+  },
+  updateIdea(id, patch) {
+    const ideas = get().ideas.map((x) => (x.id === id ? (put("ideas", { ...x, ...patch }), { ...x, ...patch }) : x));
+    set({ ideas });
+  },
+  deleteIdea(id) {
+    const idea = get().ideas.find((x) => x.id === id);
+    if (!idea) return;
+    set({ ideas: get().ideas.filter((x) => x.id !== id) });
+    del("ideas", id);
+    get().toast("Черновик удалён", {
+      label: "Вернуть",
+      run: () => {
+        set({ ideas: [...get().ideas, idea] });
+        put("ideas", idea);
+      },
+    });
+  },
+  ideaToTask(id, patch = {}) {
+    const idea = get().ideas.find((x) => x.id === id);
+    if (!idea) return null;
+    const t = get().addTask({ title: idea.title, notes: idea.notes, areaId: idea.areaId, ...patch });
+    set({ ideas: get().ideas.filter((x) => x.id !== id) });
+    del("ideas", id);
+    const when = t.date ? humanDate(t.date).toLowerCase() : t.areaId ? (get().areas.find((a) => a.id === t.areaId)?.name ?? "сферу") : "«Входящие»";
+    get().toast(`Теперь это задача: ${t.date ? when : `в ${when}`}`, {
+      label: "Вернуть",
+      run: () => {
+        get().deleteTaskSilently(t.id);
+        set({ ideas: [...get().ideas, idea] });
+        put("ideas", idea);
+      },
+    });
+    return t;
+  },
+  taskToIdea(id) {
+    const t = get().tasks.find((x) => x.id === id);
+    if (!t) return;
+    // Подзадачи не теряем: переезжают в заметку списком.
+    const steps = t.subtasks.filter((s) => !s.done).map((s) => `- ${s.title}`).join("\n");
+    const notes = [t.notes, steps].filter(Boolean).join("\n\n");
+    const idea: Idea = { id: uid(), title: t.title, notes, areaId: t.areaId, sort: Date.now(), createdAt: new Date().toISOString() };
+    set({ ideas: [...get().ideas, idea], openTaskId: get().openTaskId === id ? null : get().openTaskId });
+    put("ideas", idea);
+    get().deleteTaskSilently(id);
+    get().toast("Убрано в черновики", {
+      label: "Вернуть",
+      run: () => {
+        set({ ideas: get().ideas.filter((x) => x.id !== idea.id), tasks: [...get().tasks, t] });
+        del("ideas", idea.id);
+        put("tasks", t);
+      },
+    });
+  },
+
   setSettings(patch) {
     const settings = { ...get().settings, ...patch };
     set({ settings });
@@ -463,17 +552,29 @@ export const useStore = create<State>((set, get) => ({
 
   applyExternal(changes) {
     const s = get();
-    const lists = { tasks: s.tasks, reminders: s.reminders, areas: s.areas, projects: s.projects, tags: s.tags } as Record<string, { id: string }[]>;
+    const lists = { tasks: s.tasks, reminders: s.reminders, ideas: s.ideas, areas: s.areas, projects: s.projects, tags: s.tags } as Record<string, { id: string }[]>;
     const touched = new Set<string>();
     const notes: string[] = [];
     for (const c of changes) {
       if (!(c.table in lists)) continue;
-      const norm = c.table === "tasks" ? normTask : c.table === "reminders" ? normReminder : <T,>(x: T) => x;
+      const norm = c.table === "tasks" ? normTask : c.table === "reminders" ? normReminder : c.table === "ideas" ? normIdea : <T,>(x: T) => x;
       const list = lists[c.table].filter((x) => x.id !== c.id);
       lists[c.table] = c.row ? [...list, norm(c.row as never)] : list;
       touched.add(c.table);
       if (c.note) notes.push(c.note);
     }
+    // Фокус-сессии и записи дня приходят только с других устройств.
+    let sessions = s.sessions;
+    let logs = s.logs;
+    for (const c of changes) {
+      if (c.table === "sessions") sessions = [...sessions.filter((x) => x.id !== c.id), ...(c.row ? [c.row as unknown as FocusSession] : [])];
+      if (c.table === "daylogs") {
+        logs = { ...logs };
+        if (c.row) logs[c.id] = c.row as unknown as DayLog;
+        else delete logs[c.id];
+      }
+    }
+    if (sessions !== s.sessions || logs !== s.logs) set({ sessions, logs });
     if (!touched.size) return;
     set(Object.fromEntries([...touched].map((t) => [t, lists[t]])) as Partial<State>);
     if (notes.length) get().toast(notes.length === 1 ? `ИИ: ${notes[0]}` : `ИИ внёс изменений: ${notes.length}`);
@@ -534,7 +635,7 @@ export const useStore = create<State>((set, get) => ({
 
   exportData() {
     const s = get();
-    return JSON.stringify({ app: "BTasks", version: 1, exportedAt: new Date().toISOString(), areas: s.areas, projects: s.projects, tags: s.tags, tasks: s.tasks, reminders: s.reminders, sessions: s.sessions, daylogs: Object.values(s.logs) }, null, 2);
+    return JSON.stringify({ app: "BTasks", version: 1, exportedAt: new Date().toISOString(), areas: s.areas, projects: s.projects, tags: s.tags, tasks: s.tasks, reminders: s.reminders, ideas: s.ideas, sessions: s.sessions, daylogs: Object.values(s.logs) }, null, 2);
   },
   async importData(json) {
     try {
@@ -547,11 +648,12 @@ export const useStore = create<State>((set, get) => ({
         tags: d.tags ?? [],
         tasks: d.tasks,
         reminders: d.reminders ?? [],
+        ideas: d.ideas ?? [],
         sessions: d.sessions ?? [],
         daylogs: d.daylogs ?? [],
         settings: [...Object.entries(s.settings).map(([id, value]) => ({ id, value })), { id: "mcp", value: s.mcp }],
       } as Snapshot);
-      set({ areas: d.areas ?? [], projects: d.projects ?? [], tags: d.tags ?? [], tasks: (d.tasks as Task[]).map(normTask), reminders: ((d.reminders ?? []) as Reminder[]).map(normReminder), sessions: d.sessions ?? [], logs: Object.fromEntries((d.daylogs ?? []).map((l: DayLog) => [l.id, l])), view: { kind: "today" } });
+      set({ areas: d.areas ?? [], projects: d.projects ?? [], tags: d.tags ?? [], tasks: (d.tasks as Task[]).map(normTask), reminders: ((d.reminders ?? []) as Reminder[]).map(normReminder), ideas: ((d.ideas ?? []) as Idea[]).map(normIdea), sessions: d.sessions ?? [], logs: Object.fromEntries((d.daylogs ?? []).map((l: DayLog) => [l.id, l])), view: { kind: "today" } });
       return true;
     } catch {
       return false;
@@ -584,6 +686,21 @@ export function viewDefaults(s: Pick<State, "view" | "calDate" | "calMode" | "ta
     default:
       return {};
   }
+}
+
+/**
+ * Синхронизация по сети живёт в Rust и пишет прямо в базу. Окну остаётся
+ * запустить её после того, как таблицы созданы, и сразу подтягивать пришедшее.
+ */
+function startSync() {
+  if (!lansync.available) return;
+  lansync.init().catch((e) => console.warn("[lansync]", e));
+  lansync.onApplied((a) => {
+    repo?.poke();
+    const { toast, openSettings } = useStore.getState();
+    if (a.conflicts) toast(`Расхождения с «${a.peer}»: ${a.conflicts}. Победила более поздняя правка`, { label: "Посмотреть", run: () => openSettings("devices") }, 12000);
+    else if (a.rows) toast(`Обновлено с «${a.peer}»`);
+  });
 }
 
 /** Тема для окон-спутников: они не читают базу и берут оформление у главного окна. */
@@ -657,6 +774,9 @@ function fireReminders() {
 
 export function normTask(t: Task): Task {
   return { ...t, tags: t.tags ?? [], subtasks: t.subtasks ?? [], notes: t.notes ?? "", priority: t.priority ?? 0 };
+}
+export function normIdea(x: Partial<Idea> & { id: ID }): Idea {
+  return { title: "", areaId: null, sort: 0, createdAt: new Date().toISOString(), ...x, notes: x.notes ?? "" } as Idea;
 }
 export function normReminder(r: Partial<Reminder> & { id: ID }): Reminder {
   const base: Omit<Reminder, "id"> = { title: "", notes: "", date: today(), time: "09:00", repeat: null, active: true, areaId: null, nextAt: null, snoozeAt: null, lastAt: null, createdAt: new Date().toISOString() };

@@ -1,4 +1,4 @@
-import type { Area, Project, Tag, Task, FocusSession, DayLog, Reminder } from "./types";
+import type { Area, Project, Tag, Task, FocusSession, DayLog, Reminder, Idea } from "./types";
 import { addDays, today, uid } from "./date";
 import { scheduleNext } from "./reminders";
 
@@ -93,8 +93,6 @@ export function demo() {
     task({ title: "Продлить страховку на машину", date: addDays(t, 9), areaId: home.id, priority: 2 }),
     task({ title: "День рождения Данияра", date: addDays(t, 12), areaId: me.id }),
     task({ title: "Квартальный отчёт", date: addDays(t, 15), areaId: work.id, priority: 1 }),
-    task({ title: "Идея: автоотчёты по пятницам" }),
-    task({ title: "Посмотреть курс по Rust" }),
     task({ title: "Найти подарок сестре", tags: ["t-buy"] }),
   ];
   const at = (h: number, m: number) => {
@@ -118,5 +116,14 @@ export function demo() {
     rem({ title: "Забрать посылку на почте", date: addDays(t, 1), time: "18:30", areaId: home.id }),
     rem({ title: "Отправить таймшит", time: "17:30", repeat: { kind: "weekly", interval: 1, days: [5] }, areaId: work.id }),
   ];
-  return { areas: [work, home, me], projects, tags, tasks, reminders, sessions, daylogs };
+  const idea = (title: string, areaId: string | null = null, days = 0, notes = ""): Idea => ({ id: uid(), title, notes, areaId, sort: Date.now() - days * 86400000, createdAt: new Date(Date.now() - days * 86400000).toISOString() });
+  const ideas: Idea[] = [
+    idea("Разобрать гардероб", home.id, 12, "Зимнее — наверх, ненужное — на благотворительность"),
+    idea("Собрать любимые плейлисты", me.id, 6),
+    idea("Подготовить подарки к Новому году", me.id, 3),
+    idea("Автоотчёты по пятницам", work.id, 9),
+    idea("Повесить полку в прихожей", home.id, 20),
+    idea("Посмотреть курс по Rust", null, 1),
+  ];
+  return { areas: [work, home, me], projects, tags, tasks, reminders, ideas, sessions, daylogs };
 }

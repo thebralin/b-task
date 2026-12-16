@@ -198,6 +198,16 @@ kbd { font-family: var(--font-text); font-size: 11px; color: var(--ink-3); borde
 .rem-bell:hover { transform: scale(1.1); }
 .rem.off .title { color: var(--ink-3); }
 .rem-edit { padding: 0 14px 12px 48px; }
+/* черновики: тот же ряд, что у напоминаний, плюс быстрые действия по наведению */
+.idea .rem-bell { color: var(--ink-3); }
+.idea:hover .rem-bell, .idea.open .rem-bell { color: var(--accent); background: var(--accent-soft); }
+.idea .meta .note { color: var(--ink-3) !important; font-weight: 400 !important; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 46ch; display: inline-block !important; }
+.idea-acts { display: flex; align-items: center; gap: 6px; flex: none; opacity: 0; transition: opacity 0.15s; }
+.idea:hover .idea-acts, .idea.open .idea-acts, .idea-acts:focus-within { opacity: 1; }
+.idea-acts .chip { gap: 5px; }
+.idea-date { display: inline-flex; gap: 6px; align-items: center; }
+.idea-date .inp { padding: 4px 8px; font-size: 12.5px; }
+.group-h > .mark, .group-h > svg { margin-right: 2px; }
 .hint { color: var(--ink-3); font-size: 12.5px; padding: 8px 4px 0; line-height: 1.6; }
 .hint b { color: var(--ink-2); font-weight: 600; }
 .today-rem { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: -12px 0 18px; color: var(--ink-3); }
@@ -426,6 +436,30 @@ textarea.inp { height: auto; padding: 8px 10px; width: 100%; resize: vertical; m
 .code { position: relative; margin-bottom: 10px; }
 .code pre { margin: 0; padding: 10px 44px 10px 12px; border-radius: calc(10px * var(--round)); background: var(--sunken); border: 1px solid var(--line); font: 12px/1.5 "Cascadia Mono", Consolas, ui-monospace, monospace; white-space: pre-wrap; word-break: break-all; user-select: text; }
 .code .icon-btn { position: absolute; top: 6px; right: 6px; }
+
+/* ——— устройства (синхронизация по сети) ——— */
+.sync h3 { font-size: 13.5px; margin: 22px 0 8px; }
+.sync-me { display: flex; align-items: center; gap: 8px; margin-top: 16px; color: var(--ink-2); font-size: 13.5px; }
+.sync-me svg { color: var(--accent); }
+.sync-name { font-weight: 600; width: 200px; }
+.sync-peers, .sync-conf { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: calc(12px * var(--round)); overflow: hidden; }
+.sync-peer, .sync-c { border-bottom: 1px solid var(--line); }
+.sync-peer:last-child, .sync-c:last-child { border-bottom: 0; }
+.sync-peer-row { display: flex; align-items: center; gap: 12px; padding: 9px 10px 9px 12px; }
+.sync-peer-row .ico { color: var(--ink-3); flex: none; }
+.sync-peer.on .sync-peer-row .ico { color: var(--ok); }
+.sync-peer-row .body, .sync-c > div:first-child { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.sync-peer-row small, .sync-c small { color: var(--ink-3); font-size: 12.5px; overflow-wrap: anywhere; }
+.sync-peer-row small.err { color: var(--danger); }
+.sync-c small i { font-style: normal; color: var(--ink); font-weight: 600; }
+.sync-adopt { margin: 0 10px 10px 42px; padding: 10px 12px; border-radius: calc(10px * var(--round)); background: var(--accent-soft); font-size: 13px; }
+.sync-adopt small { display: block; margin-top: 8px; color: var(--ink-2); font-size: 12.5px; line-height: 1.45; }
+.sync-c { display: flex; align-items: center; gap: 12px; padding: 9px 10px 9px 12px; font-size: 13.5px; }
+.sync-pair { padding: 12px 14px; border-radius: calc(12px * var(--round)); background: var(--sunken); }
+.sync-code { font: 600 34px/1 var(--font-display); letter-spacing: 0.08em; font-variant-numeric: tabular-nums; color: var(--accent-ink); margin: 2px 0 10px; }
+.sync-near { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.sync-near .chip.on { background: var(--accent); color: var(--on-accent); }
+.sync-code-inp { width: 96px; letter-spacing: 0.15em; font-variant-numeric: tabular-nums; text-align: center; }
 .dialog-head .seg { margin-right: 4px; }
 
 .themes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Bell, CalendarBlank, CalendarDots, CheckCircle, GearSix, Hash, MagnifyingGlass, Minus, Moon, Plus, Square, Sun, SunHorizon, Tray, X } from "@phosphor-icons/react";
+import { Bell, CalendarBlank, CalendarDots, CheckCircle, GearSix, Hash, Lightbulb, MagnifyingGlass, Minus, Moon, Plus, Square, Sun, SunHorizon, Tray, X } from "@phosphor-icons/react";
 import { motion } from "motion/react";
 import type { View } from "../lib/types";
 import { clock, today } from "../lib/date";
@@ -105,7 +105,7 @@ export function Sidebar() {
   const projects = useStore((s) => s.projects);
   const tags = useStore((s) => s.tags);
   const tasks = useStore((s) => s.tasks);
-  const { updateTask, addArea, addProject, set, setView } = useStore.getState();
+  const { updateTask, addArea, addProject, set, setView, taskToIdea } = useStore.getState();
   const [adding, setAdding] = useState<string | null>(null); // "area" или id сферы
   const t0 = today();
   const live = tasks.filter((t) => !t.done);
@@ -113,6 +113,7 @@ export function Sidebar() {
   const late = live.some((t) => t.date && t.date < t0);
   const nInbox = live.filter((t) => !t.areaId).length;
   // Сколько напоминаний ещё сработает сегодня.
+  const nIdeas = useStore((s) => s.ideas.length);
   const nRem = useStore((s) => s.reminders.filter((r) => r.active && stampDate(r.snoozeAt ?? r.nextAt ?? "9") === t0).length);
 
   const adder = ({ onAdd, placeholder }: { onAdd: (name: string) => void; placeholder: string }) => (
@@ -139,6 +140,7 @@ export function Sidebar() {
       <Nav to={{ kind: "upcoming" }} icon={<CalendarDots size={18} weight="fill" />} label="Предстоящие" />
       <Nav to={{ kind: "calendar" }} icon={<CalendarBlank size={18} weight="fill" />} label="Календарь" />
       <Nav to={{ kind: "reminders" }} icon={<Bell size={18} weight="fill" />} label="Напоминания" count={nRem} />
+      <Nav to={{ kind: "ideas" }} icon={<Lightbulb size={18} weight="fill" />} label="Черновики" count={nIdeas} onDropTask={(id) => taskToIdea(id)} />
       <Nav to={{ kind: "done" }} icon={<CheckCircle size={18} weight="fill" />} label="Сделано" />
 
       <div className="side-h">

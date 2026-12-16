@@ -4,10 +4,11 @@ import { AnimatePresence, motion } from "motion/react";
 import { humanDate, humanDuration } from "../lib/date";
 import { parse } from "../lib/parse";
 import { isTauri, setGlobalHotkey } from "../lib/platform";
-import { useStore } from "../store";
+import { useStore, type SettingsTab } from "../store";
 import { Mark, SmartInput } from "./bits";
 import { cssVar, modesOf, themeById, THEMES } from "../themes";
 import { AiAccess } from "./AiAccess";
+import { Devices } from "./Devices";
 
 const pop = {
   initial: { opacity: 0, scale: 0.94, y: -14 },
@@ -161,7 +162,8 @@ export function SettingsDialog({ onHotkey }: { onHotkey: () => void }) {
   useEffect(() => setHotkey(st.hotkey), [st.hotkey, open]);
   const close = () => set("settingsOpen", false);
   const oneMode = modesOf(themeById(st.themeId)).length === 1;
-  const [tab, setTab] = useState<"main" | "ai">("main");
+  const tab = useStore((s) => s.settingsTab);
+  const setTab = (t: SettingsTab) => set("settingsTab", t);
 
   const applyHotkey = async () => {
     if (hotkey === st.hotkey) return;
@@ -184,10 +186,10 @@ export function SettingsDialog({ onHotkey }: { onHotkey: () => void }) {
             <div className="dialog-head">
               <h2>Настройки</h2>
               <div className="seg">
-                {(["main", "ai"] as const).map((t) => (
+                {(["main", "ai", "devices"] as const).map((t) => (
                   <button key={t} className={tab === t ? "on" : ""} onClick={() => setTab(t)}>
                     {tab === t && <motion.span layoutId="set-tab" className="thumb" transition={{ type: "spring", stiffness: 520, damping: 36 }} />}
-                    {{ main: "Основное", ai: "Доступ для ИИ" }[t]}
+                    {{ main: "Основное", ai: "Доступ для ИИ", devices: "Устройства" }[t]}
                   </button>
                 ))}
               </div>
@@ -198,6 +200,8 @@ export function SettingsDialog({ onHotkey }: { onHotkey: () => void }) {
             <div className="dialog-body">
               {tab === "ai" ? (
                 <AiAccess />
+              ) : tab === "devices" ? (
+                <Devices />
               ) : (
               <div className="set-grid">
                 <label>Как к тебе обращаться</label>
@@ -304,7 +308,7 @@ export function SettingsDialog({ onHotkey }: { onHotkey: () => void }) {
             </div>
             <div className="dialog-foot">
               <span style={{ color: "var(--ink-3)", fontSize: 12.5 }}>
-                <kbd>N</kbd> новая задача, <kbd>T</kbd> сегодня, <kbd>R</kbd> напоминания, <kbd>D</kbd> <kbd>W</kbd> <kbd>M</kbd> календарь, <kbd>Ctrl K</kbd> поиск
+                <kbd>N</kbd> новая задача, <kbd>T</kbd> сегодня, <kbd>R</kbd> напоминания, <kbd>X</kbd> черновики, <kbd>D</kbd> <kbd>W</kbd> <kbd>M</kbd> календарь, <kbd>Ctrl K</kbd> поиск
               </span>
             </div>
           </div>

@@ -16,6 +16,7 @@ export interface McpSettings {
   areas: Record<string, Access>; // id сферы → доступ
   defaultAccess: Access; // для сфер, которых нет в areas (в том числе новых)
   inbox: Access; // задачи и напоминания без сферы
+  ideas: "full" | "hidden"; // черновики без сферы (черновики со сферой — по правилу сферы)
   write: boolean; // можно создавать и менять задачи и напоминания в сферах с полным доступом
   notes: boolean; // видит заметки и подзадачи
   busyLabel: "area" | "plain"; // занятый слот подписан сферой («Личное») или просто «Занято»
@@ -26,12 +27,16 @@ export const DEFAULT_MCP: McpSettings = {
   areas: {},
   defaultAccess: "busy",
   inbox: "hidden",
+  ideas: "full",
   write: true,
   notes: true,
   busyLabel: "area",
 };
 
 export const accessOf = (m: McpSettings, areaId: string | null | undefined): Access => (areaId ? m.areas[areaId] ?? m.defaultAccess : m.inbox);
+
+/** Черновик виден ИИ, только если доступ полный: у черновика нет времени, «занятость» тут ни о чём. */
+export const ideaVisible = (m: McpSettings, areaId: string | null | undefined) => (areaId ? accessOf(m, areaId) === "full" : m.ideas === "full");
 
 export const ACCESS_LABEL: Record<Access, string> = {
   full: "Полный",

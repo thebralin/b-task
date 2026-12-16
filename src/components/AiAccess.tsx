@@ -101,6 +101,9 @@ export function AiAccess() {
 
         <h3>Права</h3>
         <div className="ai-opts">
+          <Toggle on={mcp.ideas === "full"} onChange={(v) => setMcp({ ideas: v ? "full" : "hidden" })}>
+            Видит черновики без сферы и может их дописывать <small>Черновики со сферой — по правилу сферы: только при полном доступе.</small>
+          </Toggle>
           <Toggle on={mcp.write} onChange={(write) => setMcp({ write })}>
             Может создавать, переносить и закрывать задачи и напоминания <small>Только в сферах с полным доступом. Удалять не может.</small>
           </Toggle>

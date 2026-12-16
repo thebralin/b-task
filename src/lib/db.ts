@@ -26,6 +26,8 @@ export interface Repo {
   replaceAll(snap: Snapshot): Promise<void>;
   /** Следит за внешними правками. Возвращает функцию отписки. */
   watchExternal(cb: (changes: ExternalChange[]) => void): () => void;
+  /** Проверить журнал внешних правок прямо сейчас, не дожидаясь таймера (после синхронизации). */
+  poke(): void;
 }
 
 const TABLES = Object.keys(SCHEMA) as Table[];
@@ -68,6 +70,7 @@ async function sqliteRepo(): Promise<Repo> {
   };
 
   let lastSeq = 0;
+  let pokeTick: (() => Promise<void>) | null = null;
   const maxSeq = async () => (await db.select<{ m: number | null }[]>(`SELECT MAX(seq) AS m FROM "ext_changes"`))[0]?.m ?? 0;
 
   return {
@@ -90,6 +93,7 @@ async function sqliteRepo(): Promise<Repo> {
       }
       await queue;
     },
+    poke: () => void pokeTick?.(),
     watchExternal(cb) {
       let busy = false;
       const tick = async () => {
@@ -115,6 +119,7 @@ async function sqliteRepo(): Promise<Repo> {
           busy = false;
         }
       };
+      pokeTick = tick;
       const timer = window.setInterval(tick, 2500);
       return () => clearInterval(timer);
     },
@@ -161,6 +166,7 @@ function browserRepo(): Repo {
     },
     // В браузере MCP-сервера нет: внешних правок не бывает.
     watchExternal: () => () => {},
+    poke: () => {},
   };
 }
 

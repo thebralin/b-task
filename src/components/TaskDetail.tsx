@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Flag, Play, Plus, Trash, X } from "@phosphor-icons/react";
+import { Flag, Lightbulb, Play, Plus, Trash, X } from "@phosphor-icons/react";
 import type { Priority, Recurrence, Task } from "../lib/types";
 import { addDays, DOW_SHORT, humanDate, humanDuration, isoDow, today, uid } from "../lib/date";
 import { describe } from "../lib/recurrence";
@@ -20,7 +20,7 @@ export function TaskDetail({ task }: { task: Task }) {
   const projects = useStore((s) => s.projects);
   const tags = useStore((s) => s.tags);
   const focusSec = useStore((s) => s.sessions.filter((x) => x.taskId === task.id).reduce((a, x) => a + x.seconds, 0));
-  const { updateTask, toggleTask, deleteTask, openTask, startFocus, ensureTag } = useStore.getState();
+  const { updateTask, toggleTask, deleteTask, openTask, startFocus, ensureTag, taskToIdea } = useStore.getState();
   const up = (patch: Partial<Task>) => updateTask(task.id, patch);
   const titleRef = useRef<HTMLTextAreaElement>(null);
   const [newTag, setNewTag] = useState("");
@@ -44,6 +44,11 @@ export function TaskDetail({ task }: { task: Task }) {
       <div className="detail-top">
         <span style={{ fontSize: 12.5, color: "var(--ink-3)" }}>{task.done ? "Сделано" : task.date ? humanDate(task.date) : "Без даты"}</span>
         <span className="spacer" />
+        {!task.done && (
+          <button className="icon-btn" title="Убрать в черновики: сделать, когда будет время" onClick={() => taskToIdea(task.id)}>
+            <Lightbulb size={16} weight="bold" />
+          </button>
+        )}
         <button className="icon-btn" title="Удалить задачу" onClick={() => deleteTask(task.id)}>
           <Trash size={16} weight="bold" />
         </button>

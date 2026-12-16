@@ -9,6 +9,7 @@ import { TaskDetail } from "./components/TaskDetail";
 import { Confetti, QuickAdd, Search, SettingsDialog, Toasts } from "./components/Overlays";
 import { Rituals } from "./components/Rituals";
 import { RemindersView } from "./components/Reminders";
+import { IdeasView } from "./components/Ideas";
 import { FocusOverlay, FocusWatch } from "./components/Focus";
 import { applyTheme, resolveMode, themeById } from "./themes";
 
@@ -116,6 +117,7 @@ export default function App() {
         KeyI: () => s.setView({ kind: "inbox" }),
         KeyU: () => s.setView({ kind: "upcoming" }),
         KeyR: () => s.setView({ kind: "reminders" }),
+        KeyX: () => s.setView({ kind: "ideas" }),
         KeyD: () => s.setCal("day"),
         KeyW: () => s.setCal("week"),
         KeyM: () => s.setCal("month"),
@@ -140,7 +142,7 @@ export default function App() {
       <main className="main">
         <AnimatePresence mode="wait" initial={false}>
           <motion.div key={viewKey} style={{ flex: 1, minWidth: 0, display: "flex" }} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, transition: { duration: 0.08 } }} transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}>
-            {view.kind === "today" ? <TodayView /> : view.kind === "calendar" ? <CalendarView /> : view.kind === "reminders" ? <RemindersView /> : <ListView />}
+            {view.kind === "today" ? <TodayView /> : view.kind === "calendar" ? <CalendarView /> : view.kind === "reminders" ? <RemindersView /> : view.kind === "ideas" ? <IdeasView /> : <ListView />}
           </motion.div>
         </AnimatePresence>
         <AnimatePresence initial={false}>
